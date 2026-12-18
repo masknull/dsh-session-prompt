@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Pack tarball
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          prerelease=""
+          latest=""
+          case "$version" in
+            *-*) prerelease="--prerelease"; latest="--latest=false" ;;
+          esac
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" $prerelease $latest
+            gh release upload "$tag" "$RUNNER_TEMP"/pack/*.tgz --clobber
+          else
+            gh release create "$tag" --verify-tag --title "$tag" --generate-notes $prerelease $latest \
+              "$RUNNER_TEMP"/pack/*.tgz
+          fi
